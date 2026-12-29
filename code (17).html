@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>風見鶏シミュレーター</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; background: #1e293b; color: #f8fafc; margin: 0; padding: 20px; }
+    canvas { background: #0f172a; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); cursor: crosshair; }
+    .controls { margin-top: 15px; display: flex; justify-content: center; gap: 20px; align-items: center; }
+  </style>
+</head>
+<body>
+  <h2>🐓 風見鶏シミュレーター</h2>
+  <p>キャンバスをクリックして風向きを変更できます</p>
+  <canvas id="sim" width="500" height="400"></canvas>
+  <div class="controls">
+    <label>風速: <input type="range" id="speed" min="0" max="20" step="0.5" value="8"> <span id="speedVal">8</span> m/s</label>
+    <span id="info"></span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('sim');
+    const ctx = canvas.getContext('2d');
+    const speedInput = document.getElementById('speed');
+    const speedVal = document.getElementById('speedVal');
+    const info = document.getElementById('info');
+
+    let currentAngle = 0; // ラジアン
+    let velocity = 0;
+    let windAngle = Math.PI / 4; // 風が吹いてくる方向
+    let windSpeed = 8;
+
+    // 風のパーティクル（視覚効果用）
+    const particles = Array.from({ length: 40 }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      len: 15 + Math.random() * 20
+    }));
+
+    speedInput.addEventListener('input', (e) => {
+      windSpeed = parseFloat(e.target.value);
+      speedVal.textContent = windSpeed;
+    });
+
+    // クリック位置から風向きを計算
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left - canvas.width / 2;
+      const y = e.clientY - rect.top - canvas.height / 2;
+      windAngle = Math.atan2(y, x);
+    });
+
+    function normalizeRad(rad) {
+      while (rad > Math.PI) rad -= Math.PI * 2;
+      while (rad < -Math.PI) rad += Math.PI * 2;
+      return rad;
+    }
+
+    function update() {
+      // 物理演算（バネ・ダンパーモデル + 乱流）
+      if (windSpeed > 0.1) {
+        const gust = (Math.random() - 0.5) * 0.03 * windSpeed;
+        const diff = normalizeRad(windAngle + gust - currentAngle);
+        const force = diff * (0.008 * windSpeed);
+        velocity = (velocity + force) * 0.92;
+        currentAngle = normalizeRad(currentAngle + velocity);
+      }
+
+      // 描画クリア
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      // 1. 風のパーティクル描画（風上から風下へ流れる）
+      const flowAngle = windAngle + Math.PI;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 2;
+      particles.forEach(p => {
+        p.x += Math.cos(flowAngle) * windSpeed * 1.2;
+        p.y += Math.sin(flowAngle) * windSpeed * 1.2;
+        if (p.x < 0) p.x += canvas.width;
+        if (p.x > canvas.width) p.x -= canvas.width;
+        if (p.y < 0) p.y += canvas.height;
+        if (p.y > canvas.height) p.y -= canvas.height;
+
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - Math.cos(flowAngle) * p.len, p.y - Math.sin(flowAngle) * p.len);
+        ctx.stroke();
+      });
+
+      // 2. 方位リングの描画
+      ctx.strokeStyle = '#334155';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('N', cx - 5, cy - 130);
+      ctx.fillText('S', cx - 5, cy + 142);
+      ctx.fillText('E', cx + 130, cy + 5);
+      ctx.fillText('W', cx - 145, cy + 5);
+
+      // 3. 風見鶏の描画
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(currentAngle);
+
+      // 矢の軸
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-80, 0);
+      ctx.lineTo(80, 0);
+      ctx.stroke();
+
+      // 矢じり（風上を向く先端）
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(90, 0);
+      ctx.lineTo(65, -12);
+      ctx.lineTo(65, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      // 尾羽（風を受ける面積が大きい部分）
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(-80, 0);
+      ctx.lineTo(-105, -20);
+      ctx.lineTo(-95, 0);
+      ctx.lineTo(-105, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // 中心軸
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 角度情報更新（北を0度とした時計回り表記に変換）
+      const deg = ((currentAngle * 180 / Math.PI) + 450) % 360;
+      info.textContent = `鶏の向き: ${deg.toFixed(1)}°`;
+
+      requestAnimationFrame(update);
+    }
+
+    update();
+  </script>
+</body>
+</html>
